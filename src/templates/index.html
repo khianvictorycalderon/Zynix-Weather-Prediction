@@ -1,0 +1,464 @@
+<!DOCTYPE html>
+<html lang="en" class="scroll-smooth">
+    <head>
+        <meta charset="UTF-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1.0">
+        <meta name="description" content="Zynix predicts tomorrow's weather using today's weather observations.">
+
+        <link rel="icon"
+          type="image/png"
+          href="{{ url_for('static', filename='images/favicon.png') }}"
+        >
+
+        <title>Zynix | Tomorrow's Weather</title>
+
+        <script src="{{ url_for('static', filename='assets/jquery-4.1.0.min.js') }}"></script>
+        <script src="{{ url_for('static', filename='assets/tailwind-3.4.17.js') }}"></script>
+
+        <style>
+            :root {
+                --zynix-blue: #0e6cce;
+                --zynix-dark: #064591;
+                --zynix-cyan: #27aee8;
+            }
+
+            body {
+                background:
+                    radial-gradient(circle at 15% 15%, rgba(39, 174, 232, 0.10), transparent 28rem),
+                    radial-gradient(circle at 85% 30%, rgba(14, 108, 206, 0.14), transparent 24rem),
+                    #050c19;
+            }
+
+            .glass {
+                background: linear-gradient(145deg, rgba(255,255,255,0.07), rgba(255,255,255,0.025));
+                backdrop-filter: blur(18px);
+                -webkit-backdrop-filter: blur(18px);
+            }
+
+            .weather-grid {
+                background-image:
+                    linear-gradient(rgba(72, 169, 230, 0.07) 1px, transparent 1px),
+                    linear-gradient(90deg, rgba(72, 169, 230, 0.07) 1px, transparent 1px);
+                background-size: 40px 40px;
+                mask-image: linear-gradient(to bottom, black, transparent 90%);
+            }
+
+            .orb {
+                animation: float 5s ease-in-out infinite;
+            }
+
+            .scan-line {
+                animation: scan 2.2s ease-in-out infinite;
+            }
+
+            .pulse-ring {
+                animation: ring 1.8s ease-out infinite;
+            }
+
+            .progress-bar {
+                animation: progress 2.8s cubic-bezier(.4, 0, .2, 1) forwards;
+            }
+
+            .result-card {
+                animation: reveal 0.55s ease-out both;
+            }
+
+            @keyframes float {
+                0%, 100% { transform: translateY(0) rotate(-2deg); }
+                50% { transform: translateY(-12px) rotate(2deg); }
+            }
+
+            @keyframes scan {
+                0%, 100% { transform: translateY(-70px); opacity: 0; }
+                20%, 80% { opacity: 1; }
+                50% { transform: translateY(70px); }
+            }
+
+            @keyframes ring {
+                0% { transform: scale(.65); opacity: .85; }
+                100% { transform: scale(1.55); opacity: 0; }
+            }
+
+            @keyframes progress {
+                0% { width: 8%; }
+                45% { width: 58%; }
+                75% { width: 82%; }
+                100% { width: 100%; }
+            }
+
+            @keyframes reveal {
+                from { opacity: 0; transform: translateY(12px) scale(.98); }
+                to { opacity: 1; transform: translateY(0) scale(1); }
+            }
+
+            input[type="number"] {
+                color-scheme: dark;
+            }
+
+            ::selection {
+                background: rgba(39, 174, 232, 0.35);
+            }
+        </style>
+    </head>
+
+    <body class="min-h-screen text-slate-100 selection:text-white">
+        <nav class="fixed inset-x-0 top-0 z-50 border-b border-white/10 bg-[#050c19]/75 backdrop-blur-xl">
+            <div class="mx-auto flex h-20 max-w-7xl items-center justify-between px-5 lg:px-8">
+                <a href="#about" class="flex items-center gap-3" aria-label="Zynix home">
+                    <img src="{{ url_for('static', filename='images/favicon.png') }}"
+                         alt="" class="h-11 w-11 rounded-xl shadow-[0_0_24px_rgba(39,174,232,.25)]">
+                    <span class="text-lg font-bold tracking-wide text-white">ZYNIX</span>
+                </a>
+
+                <div class="hidden items-center gap-2 md:flex">
+                    <a href="#about" class="rounded-lg px-4 py-2 text-sm text-slate-300 transition hover:bg-white/5 hover:text-[#27aee8]">About</a>
+                    <a href="#predict" class="rounded-lg border border-[#27aee8]/30 bg-[#27aee8]/10 px-5 py-2.5 text-sm font-semibold text-[#67c9f4] transition hover:bg-[#27aee8]/20">Predict Weather</a>
+                </div>
+
+                <button id="menu-button" class="rounded-lg border border-white/10 p-2 text-slate-300 md:hidden" aria-label="Open menu" aria-expanded="false">
+                    <svg class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                        <path stroke-linecap="round" d="M4 7h16M4 12h16M4 17h16"/>
+                    </svg>
+                </button>
+            </div>
+
+            <div id="mobile-menu" class="hidden border-t border-white/10 px-5 py-3 md:hidden">
+                <a href="#about" class="block rounded-lg px-3 py-3 text-slate-300 hover:bg-white/5">About</a>
+                <a href="#predict" class="block rounded-lg px-3 py-3 font-semibold text-[#67c9f4] hover:bg-white/5">Predict Weather</a>
+            </div>
+        </nav>
+
+        <main>
+            <section id="about" class="relative isolate min-h-[680px] overflow-hidden pt-20">
+                <div class="weather-grid absolute inset-0 -z-10"></div>
+                <div class="absolute left-1/2 top-20 -z-10 h-72 w-72 -translate-x-1/2 rounded-full bg-[#27aee8]/10 blur-[100px]"></div>
+
+                <div class="mx-auto grid min-h-[600px] max-w-7xl items-center gap-12 px-5 py-16 lg:grid-cols-[1.15fr_.85fr] lg:px-8">
+                    <div>
+                        <h1 class="max-w-3xl text-5xl font-black leading-[1.05] tracking-tight text-white sm:text-6xl lg:text-7xl">
+                            Tomorrow, before it arrives.
+                        </h1>
+                        <p class="mt-7 max-w-2xl text-lg leading-8 text-slate-400">
+                            Zynix transforms today's weather observations into tomorrow's weather forecast.
+                        </p>
+                        <div class="mt-9 flex flex-wrap gap-3">
+                            <a href="#predict" class="group flex items-center gap-2 rounded-xl bg-[#0e6cce] px-6 py-4 text-sm font-bold text-white shadow-[0_12px_40px_rgba(14,108,206,.28)] transition hover:-translate-y-1 hover:bg-[#1680e8]">
+                                Start prediction
+                                <svg class="h-4 w-4 transition group-hover:translate-x-1" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="m9 18 6-6-6-6"/>
+                                </svg>
+                            </a>
+                        </div>
+                    </div>
+
+                    <div class="relative mx-auto h-[390px] w-full max-w-[390px]">
+                        <div class="orb absolute inset-8 rounded-[45%] border border-[#27aee8]/20 bg-gradient-to-br from-[#27aee8]/20 via-[#0e6cce]/10 to-transparent shadow-[0_0_100px_rgba(14,108,206,.20)]"></div>
+                        <div class="absolute inset-0 flex items-center justify-center">
+                            <div class="relative">
+                                <div class="pulse-ring absolute inset-0 rounded-full border border-[#27aee8]/30"></div>
+                                <img src="{{ url_for('static', filename='images/favicon.png') }}"
+                                     alt="Zynix weather logo"
+                                     class="relative h-72 w-72 rounded-[4.5rem] border border-white/10 shadow-2xl sm:h-80 sm:w-80">
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <section id="predict" class="relative py-24">
+                <div class="mx-auto max-w-7xl px-5 lg:px-8">
+                    <div class="mb-10 text-center">
+                        <p class="text-xs font-bold uppercase tracking-[0.25em] text-[#27aee8]">Next-day forecast</p>
+                        <h2 class="mt-3 text-4xl font-black text-white">Predict tomorrow's weather</h2>
+                        <p class="mx-auto mt-4 max-w-2xl text-slate-400">Enter today's observations. Zynix will calculate the next day's forecast variables.</p>
+                    </div>
+
+                    <div class="glass overflow-hidden rounded-3xl border border-white/10 shadow-2xl">
+                        <div class="p-6 sm:p-8 lg:p-10">
+                                <form id="prediction-form" novalidate>
+                                    <div class="grid gap-5 sm:grid-cols-2">
+                                        <label class="space-y-2">
+                                            <span class="text-sm font-medium text-slate-300">Temperature (°C)</span>
+                                            <p class="text-xs leading-5 text-slate-500">The air temperature measured by a thermometer. Enter it in Celsius (°C).</p>
+                                            <input name="Temperature (C)" type="number" step="0.01" min="-100" max="100" placeholder="20.5" required
+                                                   class="weather-input w-full rounded-xl border border-white/10 bg-[#050c19]/70 px-4 py-3.5 text-white outline-none transition placeholder:text-slate-600 focus:border-[#27aee8]/60 focus:ring-4 focus:ring-[#27aee8]/10">
+                                        </label>
+
+                                        <label class="space-y-2">
+                                            <span class="text-sm font-medium text-slate-300">Apparent Temperature (°C)</span>
+                                            <p class="text-xs leading-5 text-slate-500">How warm or cold the air feels to a person, considering humidity and wind. Enter it in Celsius (°C).</p>
+                                            <input name="Apparent Temperature (C)" type="number" step="0.01" min="-100" max="100" placeholder="19.8" required
+                                                   class="weather-input w-full rounded-xl border border-white/10 bg-[#050c19]/70 px-4 py-3.5 text-white outline-none transition placeholder:text-slate-600 focus:border-[#27aee8]/60 focus:ring-4 focus:ring-[#27aee8]/10">
+                                        </label>
+
+                                        <label class="space-y-2">
+                                            <span class="text-sm font-medium text-slate-300">Humidity</span>
+                                            <p class="text-xs leading-5 text-slate-500">Moisture in the air. Enter a decimal from 0 to 1, where 0.65 means 65% humidity.</p>
+                                            <input name="Humidity" type="number" step="0.01" min="0" max="1" placeholder="0.65" required
+                                                   class="weather-input w-full rounded-xl border border-white/10 bg-[#050c19]/70 px-4 py-3.5 text-white outline-none transition placeholder:text-slate-600 focus:border-[#27aee8]/60 focus:ring-4 focus:ring-[#27aee8]/10">
+                                        </label>
+
+                                        <label class="space-y-2">
+                                            <span class="text-sm font-medium text-slate-300">Wind Speed (km/h)</span>
+                                            <p class="text-xs leading-5 text-slate-500">How fast the wind is moving, measured by an anemometer in kilometers per hour.</p>
+                                            <input name="Wind Speed (km/h)" type="number" step="0.01" min="0" max="300" placeholder="15" required
+                                                   class="weather-input w-full rounded-xl border border-white/10 bg-[#050c19]/70 px-4 py-3.5 text-white outline-none transition placeholder:text-slate-600 focus:border-[#27aee8]/60 focus:ring-4 focus:ring-[#27aee8]/10">
+                                        </label>
+
+                                        <label class="space-y-2">
+                                            <span class="text-sm font-medium text-slate-300">Wind Bearing (degrees)</span>
+                                            <p class="text-xs leading-5 text-slate-500">The direction the wind comes from: 0° is north, 90° east, 180° south, and 270° west.</p>
+                                            <input name="Wind Bearing (degrees)" type="number" step="0.1" min="0" max="360" placeholder="180" required
+                                                   class="weather-input w-full rounded-xl border border-white/10 bg-[#050c19]/70 px-4 py-3.5 text-white outline-none transition placeholder:text-slate-600 focus:border-[#27aee8]/60 focus:ring-4 focus:ring-[#27aee8]/10">
+                                        </label>
+
+                                        <label class="space-y-2">
+                                            <span class="text-sm font-medium text-slate-300">Visibility (km)</span>
+                                            <p class="text-xs leading-5 text-slate-500">The greatest distance you can clearly see, measured in kilometers. Higher values mean clearer conditions.</p>
+                                            <input name="Visibility (km)" type="number" step="0.01" min="0" max="500" placeholder="10" required
+                                                   class="weather-input w-full rounded-xl border border-white/10 bg-[#050c19]/70 px-4 py-3.5 text-white outline-none transition placeholder:text-slate-600 focus:border-[#27aee8]/60 focus:ring-4 focus:ring-[#27aee8]/10">
+                                        </label>
+
+                                        <label class="space-y-2">
+                                            <span class="text-sm font-medium text-slate-300">Pressure (millibars)</span>
+                                            <p class="text-xs leading-5 text-slate-500">Atmospheric pressure measured with a barometer. Typical sea-level pressure is around 1013 millibars.</p>
+                                            <input name="Pressure (millibars)" type="number" step="0.01" min="500" max="1100" placeholder="1015" required
+                                                   class="weather-input w-full rounded-xl border border-white/10 bg-[#050c19]/70 px-4 py-3.5 text-white outline-none transition placeholder:text-slate-600 focus:border-[#27aee8]/60 focus:ring-4 focus:ring-[#27aee8]/10">
+                                        </label>
+                                    </div>
+
+                                    <div id="form-error" class="mt-5 hidden rounded-xl border border-red-400/20 bg-red-400/10 px-4 py-3 text-sm text-red-200" role="alert"></div>
+
+                                    <button id="predict-button" type="submit"
+                                            class="mt-7 flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#064591] to-[#0e6cce] px-6 py-4 text-sm font-bold text-white shadow-[0_12px_35px_rgba(14,108,206,.22)] transition hover:-translate-y-0.5 hover:from-[#0e6cce] hover:to-[#1680e8] disabled:cursor-not-allowed disabled:opacity-60">
+                                        <svg id="button-icon" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
+                                            <path stroke-linecap="round" stroke-linejoin="round" d="M12 3v3m0 12v3M3 12h3m12 0h3M5.64 5.64l2.12 2.12m8.48 8.48 2.12 2.12m0-12.72-2.12 2.12M7.76 16.24l-2.12 2.12"/>
+                                            <circle cx="12" cy="12" r="3"/>
+                                        </svg>
+                                        <span id="button-text">Predict tomorrow</span>
+                                    </button>
+                                </form>
+
+                                <div id="prediction-animation" class="hidden min-h-[430px] flex-col items-center justify-center text-center" aria-live="polite">
+                                    <div class="relative mb-8 flex h-36 w-36 items-center justify-center">
+                                        <div class="pulse-ring absolute h-24 w-24 rounded-full border border-[#27aee8]/40"></div>
+                                        <div class="absolute h-28 w-28 rounded-full border border-[#0e6cce]/20"></div>
+                                        <div class="absolute h-20 w-20 overflow-hidden rounded-full border border-[#27aee8]/40 bg-[#071329]">
+                                            <div class="scan-line absolute left-0 top-1/2 h-px w-full bg-[#67c9f4] shadow-[0_0_18px_#27aee8]"></div>
+                                            <svg class="relative h-full w-full p-5 text-[#27aee8]" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.4">
+                                                <path stroke-linecap="round" stroke-linejoin="round" d="M6.8 17.5h10.6a4 4 0 0 0 .7-7.94A6 6 0 0 0 6.45 8.2a4.5 4.5 0 0 0 .35 9.3Z"/>
+                                                <path stroke-linecap="round" d="M8 21h8M12 13v4"/>
+                                            </svg>
+                                        </div>
+                                    </div>
+                                    <p id="analysis-status" class="text-xs font-bold uppercase tracking-[0.22em] text-[#67c9f4]">Analyzing observations</p>
+                                    <p id="analysis-detail" class="mt-3 max-w-sm text-sm leading-6 text-slate-400">Preparing today's atmospheric data for the model.</p>
+                                    <div class="mt-7 h-1.5 w-full max-w-sm overflow-hidden rounded-full bg-white/5">
+                                        <div id="analysis-progress" class="progress-bar h-full w-0 rounded-full bg-gradient-to-r from-[#0e6cce] to-[#27aee8]"></div>
+                                    </div>
+                                </div>
+
+                                <div id="results" class="hidden" aria-live="polite">
+                                    <div class="mb-6 flex items-center justify-between">
+                                        <div>
+                                            <p class="text-xs font-bold uppercase tracking-[0.22em] text-[#27aee8]">Tomorrow</p>
+                                            <h3 class="mt-2 text-2xl font-black text-white">Your predicted forecast</h3>
+                                        </div>
+                                        <span class="rounded-full border border-emerald-400/20 bg-emerald-400/10 px-3 py-1 text-xs font-bold text-emerald-300">Completed</span>
+                                    </div>
+                                    <div id="result-grid" class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3"></div>
+                                    <button id="predict-again" type="button"
+                                            class="mt-7 flex w-full items-center justify-center rounded-xl bg-gradient-to-r from-[#064591] to-[#0e6cce] px-6 py-4 text-sm font-bold text-white shadow-[0_12px_35px_rgba(14,108,206,.22)] transition hover:-translate-y-0.5 hover:from-[#0e6cce] hover:to-[#1680e8]">
+                                        Predict again
+                                    </button>
+                                </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+        </main>
+
+        <footer class="border-t border-white/10 bg-[#040913]">
+            <div class="mx-auto flex max-w-7xl flex-col items-center justify-between gap-5 px-5 py-8 sm:flex-row lg:px-8">
+                <div class="flex items-center gap-3">
+                    <img src="{{ url_for('static', filename='images/favicon.png') }}" alt="" class="h-9 w-9 rounded-lg">
+                    <div>
+                        <p class="font-bold text-white">Zynix</p>
+                        <p class="text-xs text-slate-500">Tomorrow's weather, intelligently.</p>
+                    </div>
+                </div>
+                <div class="flex items-center gap-5 text-sm text-slate-400">
+                    <a href="#about" class="transition hover:text-[#67c9f4]">About</a>
+                    <a href="#predict" class="transition hover:text-[#67c9f4]">Predict</a>
+                    <a href="https://github.com/khianvictorycalderon/Zynix-Weather-Prediction" target="_blank" referrerpolicy="noreferrer" class="transition hover:text-[#67c9f4]">GitHub Repo</a>
+                </div>
+                <p class="text-xs text-slate-600">
+                    &copy; <span id="year"></span> Zynix.
+                    Developed by
+                    <a href="https://khian.netlify.app" target="_blank" rel="noopener noreferrer"
+                       class="text-slate-400 transition hover:text-[#67c9f4]">
+                        Khian Victory D. Calderon
+                    </a>.
+                </p>
+            </div>
+        </footer>
+
+        <script>
+            $(function () {
+                $("#year").text(new Date().getFullYear());
+
+                $("#menu-button").on("click", function () {
+                    const expanded = $(this).attr("aria-expanded") === "true";
+                    $(this).attr("aria-expanded", String(!expanded));
+                    $("#mobile-menu").slideToggle(200);
+                });
+
+                $("#mobile-menu a").on("click", function () {
+                    $("#mobile-menu").slideUp(200);
+                    $("#menu-button").attr("aria-expanded", "false");
+                });
+
+                const $form = $("#prediction-form");
+                const $button = $("#predict-button");
+                const $buttonText = $("#button-text");
+                const $formError = $("#form-error");
+                const $results = $("#results");
+                const $resultGrid = $("#result-grid");
+                const $animation = $("#prediction-animation");
+                const $predictAgain = $("#predict-again");
+                const $status = $("#analysis-status");
+                const $detail = $("#analysis-detail");
+                const $progress = $("#analysis-progress");
+
+                function setAnimation(status, detail, progressClass) {
+                    $status.text(status);
+                    $detail.text(detail);
+                    $progress.removeClass("progress-bar");
+                    void $progress[0].offsetWidth;
+                    if (progressClass) {
+                        $progress.addClass(progressClass);
+                    }
+                }
+
+                function formatLabel(label) {
+                    const units = {
+                        "Temperature (C)": "°C",
+                        "Apparent Temperature (C)": "°C",
+                        "Humidity": "%",
+                        "Wind Speed (km/h)": "km/h",
+                        "Wind Bearing (degrees)": "°",
+                        "Visibility (km)": "km",
+                        "Pressure (millibars)": "mb"
+                    };
+                    return units[label] || "";
+                }
+
+                function formatValue(label, value) {
+                    if (label === "Humidity") {
+                        return `${(value * 100).toFixed(1)}%`;
+                    }
+                    if (label === "Wind Bearing (degrees)") {
+                        return `${value.toFixed(1)}°`;
+                    }
+                    return `${value.toFixed(2)} ${formatLabel(label)}`.trim();
+                }
+
+                $form.on("submit", async function (event) {
+                    event.preventDefault();
+                    $formError.addClass("hidden").text("");
+                    $results.addClass("hidden");
+                    $resultGrid.empty();
+
+                    const payload = {};
+                    let invalid = false;
+
+                    $form.find(".weather-input").each(function () {
+                        const $input = $(this);
+                        const name = $input.attr("name");
+                        const rawValue = $input.val();
+                        const value = rawValue === "" ? NaN : Number(rawValue);
+                        const min = Number($input.attr("min"));
+                        const max = Number($input.attr("max"));
+
+                        $input.removeClass("border-red-400/70");
+                        if (!Number.isFinite(value) || value < min || value > max) {
+                            $input.addClass("border-red-400/70");
+                            invalid = true;
+                        } else {
+                            payload[name] = value;
+                        }
+                    });
+
+                    if (invalid) {
+                        $formError.text("Check the highlighted fields and enter values within the shown ranges.").removeClass("hidden");
+                        $animation.addClass("hidden").removeClass("flex");
+                        return;
+                    }
+
+                    $animation.removeClass("hidden").addClass("flex");
+                    $form.addClass("hidden");
+                    $button.prop("disabled", true);
+                    $buttonText.text("Analyzing atmosphere...");
+                    setAnimation("Analyzing observations", "Preparing today's atmospheric data for the model.", "progress-bar");
+
+                    try {
+                        window.setTimeout(() => {
+                            setAnimation("Running AI model", "Processing every predicted weather variable.", "progress-bar");
+                        }, 900);
+
+                        const response = await fetch("{{ url_for('predict_weather') }}", {
+                            method: "POST",
+                            headers: {
+                                "Content-Type": "application/json",
+                                "Accept": "application/json"
+                            },
+                            body: JSON.stringify(payload)
+                        });
+
+                        const data = await response.json();
+                        if (!response.ok) {
+                            throw new Error(data.error || "Prediction request failed.");
+                        }
+
+                        await new Promise(resolve => window.setTimeout(resolve, 950));
+                        setAnimation("Forecast complete", "Tomorrow's variables have been generated.", "progress-bar");
+
+                        Object.entries(data.prediction).forEach(([label, value], index) => {
+                            if (label === "Loud Cover") {
+                                return;
+                            }
+                            const card = $(`
+                                <div class="result-card rounded-2xl border border-white/10 bg-[#050c19]/60 p-4" style="animation-delay:${index * 70}ms">
+                                    <p class="text-xs text-slate-500">${label}</p>
+                                    <p class="mt-2 text-xl font-bold text-[#67c9f4]">${formatValue(label, value)}</p>
+                                </div>
+                            `);
+                            $resultGrid.append(card);
+                        });
+
+                        $results.removeClass("hidden");
+                        $animation.addClass("hidden").removeClass("flex");
+                        $results[0].scrollIntoView({ behavior: "smooth", block: "nearest" });
+                    } catch (error) {
+                        $formError.text(error.message).removeClass("hidden");
+                        $animation.addClass("hidden").removeClass("flex");
+                        $form.removeClass("hidden");
+                    } finally {
+                        $button.prop("disabled", false);
+                        $buttonText.text("Predict tomorrow");
+                    }
+                });
+
+                $predictAgain.on("click", function () {
+                    $results.addClass("hidden");
+                    $animation.addClass("hidden").removeClass("flex");
+                    $resultGrid.empty();
+                    $formError.addClass("hidden").text("");
+                    $form.removeClass("hidden");
+                    $form[0].reset();
+                    $("#predict")[0].scrollIntoView({ behavior: "smooth", block: "start" });
+                });
+            });
+        </script>
+    </body>
+</html>
